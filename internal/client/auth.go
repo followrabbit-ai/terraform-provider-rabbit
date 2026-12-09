@@ -115,12 +115,15 @@ func (s *generateIDTokenSource) Token() (*oauth2.Token, error) {
 // Test-only auth: Rabbit's bespoke impersonation mechanism.
 //
 // The backend (BaseWebSecurityConfig.java) accepts a JWT signed by the dev
-// impersonation SA's system-managed key. The payload includes:
+// impersonation SA's system-managed key. The payload carries:
 //
 //   email:        the impersonation SA email
 //   target-email: the user the test wants to act as
+//   aud:          the OAuth2 client ID of the deployment the token is for
+//   iat, exp:     issue and expiry time; the backend requires both and caps
+//                 exp - iat at one hour
 //
-// Audience is intentionally not validated for this path. We use
+// A backend that does not check aud, iat or exp yet ignores them. We use
 // iamcredentials.signJwt so we don't need the SA's private key locally — only
 // the IAM permission roles/iam.serviceAccountTokenCreator on the SA.
 //
@@ -129,9 +132,10 @@ func (s *generateIDTokenSource) Token() (*oauth2.Token, error) {
 
 // NewRabbitImpersonationHTTPClient is a test-only helper that returns an
 // *http.Client which signs every request with a fresh impersonation JWT
-// targeting `targetEmail`. Honors `RABBIT_TEST_IMPERSONATE_SA_EMAIL` and
-// `RABBIT_TEST_IMPERSONATE_TARGET_EMAIL` if their args are empty.
-func NewRabbitImpersonationHTTPClient(ctx context.Context, saEmail, targetEmail string) (*http.Client, error) {
+// targeting `targetEmail`. Honors `RABBIT_TEST_IMPERSONATE_SA_EMAIL`,
+// `RABBIT_TEST_IMPERSONATE_TARGET_EMAIL` and `RABBIT_AUDIENCE` if their args
+// are empty; the audience then defaults to DefaultAudience (prod).
+func NewRabbitImpersonationHTTPClient(ctx context.Context, saEmail, targetEmail, audience string) (*http.Client, error) {
 	if saEmail == "" {
 		saEmail = os.Getenv("RABBIT_TEST_IMPERSONATE_SA_EMAIL")
 	}
@@ -141,6 +145,12 @@ func NewRabbitImpersonationHTTPClient(ctx context.Context, saEmail, targetEmail 
 	if saEmail == "" || targetEmail == "" {
 		return nil, errors.New("rabbit impersonation requires SA email and target email")
 	}
+	if audience == "" {
+		audience = os.Getenv("RABBIT_AUDIENCE")
+	}
+	if audience == "" {
+		audience = DefaultAudience
+	}
 	svc, err := iamcredentials.NewService(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("iamcredentials: %w", err)
@@ -149,14 +159,30 @@ func NewRabbitImpersonationHTTPClient(ctx context.Context, saEmail, targetEmail 
 		svc:         svc,
 		saEmail:     saEmail,
 		targetEmail: targetEmail,
+		audience:    audience,
 	})
 	return oauth2.NewClient(ctx, ts), nil
+}
+
+// impersonationTokenLifetime is the longest exp - iat the backend accepts.
+const impersonationTokenLifetime = time.Hour
+
+// impersonationClaims is the signJwt payload for a token issued at `now`.
+func impersonationClaims(saEmail, targetEmail, audience string, now time.Time) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"email":        saEmail,
+		"target-email": targetEmail,
+		"aud":          audience,
+		"iat":          now.Unix(),
+		"exp":          now.Add(impersonationTokenLifetime).Unix(),
+	})
 }
 
 type rabbitImpersonationSource struct {
 	svc         *iamcredentials.Service
 	saEmail     string
 	targetEmail string
+	audience    string
 
 	mu      sync.Mutex
 	current *oauth2.Token
@@ -166,10 +192,8 @@ func (s *rabbitImpersonationSource) Token() (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	payload, err := json.Marshal(map[string]string{
-		"email":        s.saEmail,
-		"target-email": s.targetEmail,
-	})
+	now := time.Now()
+	payload, err := impersonationClaims(s.saEmail, s.targetEmail, s.audience, now)
 	if err != nil {
 		return nil, err
 	}
@@ -183,8 +207,9 @@ func (s *rabbitImpersonationSource) Token() (*oauth2.Token, error) {
 	tok := &oauth2.Token{
 		AccessToken: resp.SignedJwt,
 		TokenType:   "Bearer",
-		// iamcredentials.signJwt sets exp to ~1h. Refresh a touch sooner.
-		Expiry: time.Now().Add(50 * time.Minute),
+		// Re-sign ten minutes before the token's exp (ReuseTokenSource reuses
+		// it until then).
+		Expiry: now.Add(impersonationTokenLifetime - 10*time.Minute),
 	}
 	s.current = tok
 	return tok, nil

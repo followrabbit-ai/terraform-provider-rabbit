@@ -148,7 +148,7 @@ func allowedTestDomainsList() []string {
 // buildTestHTTPClient is installed into the provider via SetTestHTTPClientFactory.
 // Every request from any provider-driven operation flows through this.
 func buildTestHTTPClient(ctx context.Context) (*http.Client, error) {
-	authed, err := client.NewRabbitImpersonationHTTPClient(ctx, "", "")
+	authed, err := client.NewRabbitImpersonationHTTPClient(ctx, "", "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func newSnapshotClient(ctx context.Context) (*client.Client, error) {
 	if endpoint == "" {
 		return nil, errors.New("RABBIT_ENDPOINT not set")
 	}
-	authed, err := client.NewRabbitImpersonationHTTPClient(ctx, "", "")
+	authed, err := client.NewRabbitImpersonationHTTPClient(ctx, "", "", "")
 	if err != nil {
 		return nil, err
 	}
