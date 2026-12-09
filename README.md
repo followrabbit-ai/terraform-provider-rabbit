@@ -606,7 +606,7 @@ them):
 | Env | Where it goes in CI | What it is |
 |---|---|---|
 | `RABBIT_ENDPOINT` | repo variable | API base URL of the test environment |
-| `RABBIT_AUDIENCE` | repo variable | OAuth2 client ID the backend validates |
+| `RABBIT_AUDIENCE` | repo variable | OAuth2 client ID the backend validates; also the `aud` claim of the test JWT |
 | `RABBIT_TEST_DOMAIN_ID` | repo variable | Disposable test tenant id |
 | `RABBIT_TEST_ALLOWED_DOMAINS` | repo variable | CSV allow-list, must include the domain above |
 | `RABBIT_TEST_IMPERSONATE_SA_EMAIL` | repo variable | SA that signs the test JWT |

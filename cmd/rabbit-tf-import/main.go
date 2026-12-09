@@ -104,7 +104,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 // tenants where standard ADC can't authenticate as a non-employee.
 func buildHTTPClient(ctx context.Context, audience, credentials, impersonate string) (*http.Client, error) {
 	if os.Getenv("RABBIT_TEST_IMPERSONATE_SA_EMAIL") != "" && os.Getenv("RABBIT_TEST_IMPERSONATE_TARGET_EMAIL") != "" {
-		return client.NewRabbitImpersonationHTTPClient(ctx, "", "")
+		return client.NewRabbitImpersonationHTTPClient(ctx, "", "", audience)
 	}
 	authCfg := client.AuthConfig{
 		Audience:                  audience,
