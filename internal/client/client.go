@@ -17,7 +17,7 @@ const (
 	// DefaultEndpoint is the public Rabbit API host (prod).
 	DefaultEndpoint = "https://api.followrabbit.ai"
 	// DefaultAudience is the OAuth2 client ID Rabbit prod validates ID tokens against.
-	DefaultAudience = "611447165175-7s37rdup9oehlufkjid7etsk51b44sa2.apps.googleusercontent.com"
+	DefaultAudience = "611447165175-c18hnodu5c4kc9vs2769kihtqgsgj5hg.apps.googleusercontent.com"
 	// DefaultTimeout for a single API call.
 	DefaultTimeout = 30 * time.Second
 
